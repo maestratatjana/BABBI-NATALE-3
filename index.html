@@ -493,15 +493,22 @@ function near(n,max,avoid,k){ // k numeri diversi vicino a n
  const c=shuf(range(1,max).filter(x=>x!==n&&!avoid.includes(x))).sort((a,b)=>Math.abs(a-n)-Math.abs(b-n));
  return shuf(c.slice(0,Math.min(4,c.length))).slice(0,k)}
 
+// posizioni varie: ogni posizione esce lo stesso numero di volte, senza sequenze ripetute
+const BAGS={};
+function pos(key,n){if(n<2)return 0;let B=BAGS[key];if(!B||B.n!==n)B=BAGS[key]={n,q:[],h:[]};
+ if(!B.q.length){let q,ok;let k=0;do{q=shuf([...range(0,n-1),...range(0,n-1)]);const all=[...B.h.slice(-2),...q];
+  ok=all.every((x,i)=>n===2?!(i>1&&x===all[i-1]&&x===all[i-2]):!(i>0&&x===all[i-1]))}while(!ok&&++k<200);B.q=q}
+ const v=B.q.shift();B.h.push(v);if(B.h.length>4)B.h.shift();return v}
+function placeAt(others,right,i){const o=shuf(others.slice());o.splice(Math.min(i,o.length),0,right);return o}
 // numeri vicini (alternative sbagliate ma plausibili)
 function alts(n,steps,avoid,k){const c=[];for(const d of steps)for(const x of [n+d,n-d])if(x>=1&&x<=MAXN&&x!==n&&!avoid.includes(x)&&!c.includes(x))c.push(x);
  return shuf(c).slice(0,k)}
 // 1. Chi manca nella fila?
 G.fila={score:0,say:()=>'Chi manca nella fila? Tocca il Babbo Natale giusto.',next(){
- const step=[1,1,10,100][rnd(4)],st=1+rnd(MAXN-4*step),seq=Array.from({length:5},(_,i)=>st+i*step),k=rnd(5),miss=seq[k];
+ const step=[1,1,10,100][rnd(4)],st=1+rnd(MAXN-4*step),seq=Array.from({length:5},(_,i)=>st+i*step),k=pos('fila-k',5),miss=seq[k];
  this.miss=miss;this.step=step;this.seq=seq;$('fila-x').hidden=true;
  $('fila-row').innerHTML=seq.map((n,i)=>i===k?'<div class="gcard qcard" id="fila-q">?</div>':`<div class="gcard">${cimg(n)}</div>`).join('');
- const opts=shuf([miss,...alts(miss,[...new Set([step,1,10,100])],seq,2)]);
+ const al=alts(miss,[...new Set([step,1,10,100])],seq,2),opts=placeAt(al,miss,pos('fila-o',al.length+1));
  $('fila-opt').innerHTML=opts.map(n=>`<button class="gcard" data-n="${n}">${cimg(n)}</button>`).join('')}};
 $('fila-opt').addEventListener('click',e=>{const b=e.target.closest('[data-n]');if(!b||G.fila.busy)return;
  const show=()=>{const q=$('fila-q');if(q)q.outerHTML=`<div class="gcard good">${cimg(G.fila.miss)}</div>`;const c=$('fila-opt').querySelector(`[data-n="${G.fila.miss}"]`);if(c)c.style.visibility='hidden'};
@@ -529,6 +536,7 @@ G.drago={score:0,mode:0,say(){return this.mode?'Quale segno va in mezzo? Maggior
  if(this.mode&&rnd(5)===0)b=a;
  else if(rnd(2)){const h=Math.floor(a/100)*100;do{b=h+rnd(100)}while(b===a||b<1||b>max)}  // stesse centinaia: più difficile
  else do{b=1+rnd(max)}while(b===a);
+ if(a!==b){const left=pos('drago',2)===0;if((a>b)!==left)[a,b]=[b,a]}   // il maggiore a destra o a sinistra, vario
  this.a=a;this.b=b;const d=$('drago-d');d.classList.remove('l','eat');d.classList.add('look');$('drago-sg').textContent='';
  $('drago-a').innerHTML=`<button class="gcard" data-n="${a}">${cimg(a)}</button>`;
  $('drago-b').innerHTML=`<button class="gcard" data-n="${b}">${cimg(b)}</button>`;
@@ -555,7 +563,7 @@ G.mani={score:0,say:()=>'Quale disegno fa questo numero?',next(){
  c.push(...shuf([n+100,n-100,n+10,n-10,n+1,n-1].filter(x=>x>=1&&x<=MAXN)));
  const d=[];if(c.length&&rnd(3))d.push(c[0]);for(const x of shuf(c.slice(1)))if(d.length<2&&x!==n&&!d.includes(x))d.push(x);
  $('mani-c').innerHTML=`<div class="gcard">${cimg(n)}</div>`;
- $('mani-o').innerHTML=shuf([n,...d]).map(x=>`<button class="mopt du" data-n="${x}" aria-label="${cdu(x)}">${dots(x)}</button>`).join('')}};
+ $('mani-o').innerHTML=placeAt(d,n,pos('mani',d.length+1)).map(x=>`<button class="mopt du" data-n="${x}" aria-label="${cdu(x)}">${dots(x)}</button>`).join('')}};
 $('mani-o').addEventListener('click',e=>{const b=e.target.closest('[data-n]');if(!b||G.mani.busy)return;
  const show=()=>$('mani-o').querySelector(`[data-n="${G.mani.n}"]`).classList.add('good');
  if(+b.dataset.n===G.mani.n){show();win('mani')}else lose('mani',b,show)});
@@ -590,7 +598,7 @@ G.conti={say(){return this.a==null?'Quanto fa?':`${parola(this.a)} ${this.op==='
  const card=n=>`<div class="ccol"><div class="gcard">${cimg(n)}</div><div class="cdots">${dots(n)}</div></div>`;
  $('conti-q').innerHTML=`${card(a)}<div class="csign">${op==='+'?'+':'−'}</div>${card(b)}<div class="csign">=</div><div class="ccol"><div class="gcard qcard" id="conti-r">?</div><div class="cdots"></div></div>`;
  const opts=new Set([r]);for(const x of alts(r,[10,100,20],[],5)){if(opts.size<3)opts.add(x)}
- $('conti-o').innerHTML=shuf([...opts]).map(n=>`<button class="gcard" data-n="${n}">${cimg(n)}</button>`).join('');
+ $('conti-o').innerHTML=placeAt([...opts].filter(x=>x!==r),r,pos('conti',opts.size)).map(n=>`<button class="gcard" data-n="${n}">${cimg(n)}</button>`).join('');
  }};
 $('conti-o').addEventListener('click',e=>{const b=e.target.closest('[data-n]');if(!b||G.conti.busy)return;const C=G.conti;
  const show=()=>{const q=$('conti-r');if(q)q.outerHTML=`<div class="gcard good">${cimg(C.r)}</div>`;const c=$('conti-o').querySelector(`[data-n="${C.r}"]`);if(c)c.style.visibility='hidden'};
@@ -716,7 +724,7 @@ document.addEventListener('fullscreenchange',()=>{const f=!!document.fullscreenE
   $('tab-g').classList.toggle('many',n*t>30||n>6);$('tab-g').innerHTML=Array.from({length:n},()=>`<div class="tgrp t${t}" style="--r:${Math.min(t,5)}">${'<span class="tdot"></span>'.repeat(t)}</div>`).join('');
   $('tab-e').innerHTML=`<div class="tsum">${Array(n).fill(t).join(' + ')}</div><div class="tmul">${t} × ${n} = <span id="tab-r">?</span></div>`;
   const opts=new Set([r]);for(const x of shuf([r+t,r-t,r+1,r-1,r+2,r-2].filter(x=>x>=1&&x<=100)))if(opts.size<3)opts.add(x);
-  $(g+'-o').innerHTML=shuf([...opts]).map(x=>`<button class="gcard" data-n="${x}">${cimg(x)}</button>`).join('')}};
+  $(g+'-o').innerHTML=placeAt([...opts].filter(x=>x!==r),r,pos('tab',opts.size)).map(x=>`<button class="gcard" data-n="${x}">${cimg(x)}</button>`).join('')}};
  $(g+'-o').addEventListener('click',e=>{audioCtx();const b=e.target.closest('[data-n]');const T=G[g];if(!b||T.busy)return;
   const showR=()=>{const q=$('tab-r');if(q){q.textContent=T.r;q.classList.add('ok')}const c=$(g+'-o').querySelector(`[data-n="${T.r}"]`);if(c)c.classList.add('good')};
   if(+b.dataset.n===T.r){showR();jingle();win(g)}else{erroreSuono();lose(g,b,showR)}});
@@ -753,7 +761,7 @@ document.addEventListener('fullscreenchange',()=>{const f=!!document.fullscreenE
    const chips=shown.map(([x,i])=>`<span class="chip" style="background:${COL[i][2]}">${form===2?x*[100,10,1][i]:x+' '+COL[i][0]}</span>`).join('<span class="chip-p">+</span>');
    const cand=[parts[0][0]*100+parts[1][0]*10+parts[2][0],...shuf([h*100+u*10+d,d*100+h*10+u,u*100+d*10+h,n+10,n-10,n+100,n-100])];
    const w=[];for(const x of cand)if(x>=100&&x<=999&&x!==n&&!w.includes(x)&&w.length<2)w.push(x);
-   $('sc-a').innerHTML=`<div class="chips">${chips}</div><p class="lbl">Tocca il numero giusto</p><div class="row3" id="sc-o">${shuf([n,...w]).map(x=>`<button class="gcard" data-n="${x}">${cimg(x)}</button>`).join('')}</div>`;
+   $('sc-a').innerHTML=`<div class="chips">${chips}</div><p class="lbl">Tocca il numero giusto</p><div class="row3" id="sc-o">${placeAt(w,n,pos('scomp',w.length+1)).map(x=>`<button class="gcard" data-n="${x}">${cimg(x)}</button>`).join('')}</div>`;
   }}};
  $('sc-a').addEventListener('click',e=>{audioCtx();const S=G[g];if(S.busy)return;
   const st=e.target.closest('[data-d]');
